@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -17,6 +16,11 @@ func FileExists(filename string) bool {
 		return false
 	}
 	return !info.IsDir()
+}
+
+func dirExists(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
 }
 
 func IsFlag() bool {
@@ -40,12 +44,6 @@ func WalkPaths(filteredPath string, cache []string) ([]string, error) {
 		return nil, err
 	}
 
-	rgx, err := regexp.Compile(`\B\.git(\b|$|\s)`)
-	if err != nil {
-		fmt.Println(err)
-		return nil, err
-	}
-
 	if filteredPath != "" {
 		currentDir = filteredPath
 	}
@@ -55,7 +53,8 @@ func WalkPaths(filteredPath string, cache []string) ([]string, error) {
 			fmt.Println(err)
 		}
 
-		if slices.Contains(cache, path) {
+		// Only trust cached entries that are still repos, so stale or wrong entries don't hide their children.
+		if slices.Contains(cache, path) && dirExists(filepath.Join(path, ".git")) {
 			dirs = append(dirs, path)
 			return filepath.SkipDir
 		}
@@ -67,8 +66,8 @@ func WalkPaths(filteredPath string, cache []string) ([]string, error) {
 				}
 			}
 
-			if rgx.MatchString(info.Name()) {
-				pathToAdd := strings.Split(path, "/.git")[0]
+			if info.Name() == ".git" {
+				pathToAdd := filepath.Dir(path)
 				mu.Lock()
 				dirs = append(dirs, pathToAdd)
 				mu.Unlock()
